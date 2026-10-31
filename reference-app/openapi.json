@@ -1,0 +1,105 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Reference app",
+    "version": "1.0.0",
+    "description": "Stack-independent reference application (ADR-0022). Every response, errors included, is application/json. Any route or method not listed under /api/ answers 404 not_found. Character limits count Unicode code points."
+  },
+  "paths": {
+    "/api/items": {
+      "get": {
+        "operationId": "listItems",
+        "summary": "List items, filtered and paginated",
+        "parameters": [
+          { "name": "q", "in": "query", "required": false, "schema": { "type": "string" }, "description": "Trimmed; keeps items whose name contains it, case-insensitive. Empty means absent." },
+          { "name": "page", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+          { "name": "pageSize", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 } },
+          { "name": "fail", "in": "query", "required": false, "schema": { "type": "string" }, "description": "Exactly 1 answers 500 before any validation; other values are ignored. Exists only to prove the server error is rendered." }
+        ],
+        "responses": {
+          "200": {
+            "description": "Items ordered by createdAt descending, ties by id ascending. A page past the end has no items.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ItemPage" } } }
+          },
+          "422": { "$ref": "#/components/responses/Invalid" },
+          "500": { "$ref": "#/components/responses/Internal" }
+        }
+      },
+      "post": {
+        "operationId": "createItem",
+        "summary": "Create an item",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ItemCreate" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "Created; name is stored trimmed and a missing description becomes null.",
+            "headers": { "Location": { "description": "/api/items/{id}", "schema": { "type": "string" } } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Item" } } }
+          },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "422": { "$ref": "#/components/responses/Invalid" }
+        }
+      }
+    },
+    "/api/items/{id}": {
+      "get": {
+        "operationId": "getItem",
+        "summary": "Get an item",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "The item", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Item" } } } },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Item": {
+        "type": "object",
+        "required": ["id", "name", "description", "createdAt"],
+        "properties": {
+          "id": { "type": "string", "description": "Opaque" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "description": { "type": ["string", "null"], "maxLength": 1000 },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ItemCreate": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "description": "Trimmed before validation; 1 to 120 characters." },
+          "description": { "type": ["string", "null"], "maxLength": 1000 }
+        }
+      },
+      "ItemPage": {
+        "type": "object",
+        "required": ["items", "total", "page", "pageSize"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/Item" } },
+          "total": { "type": "integer", "description": "Items after the q filter" },
+          "page": { "type": "integer" },
+          "pageSize": { "type": "integer" }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["error", "message"],
+        "properties": {
+          "error": { "type": "string", "enum": ["invalid", "not_found", "unsupported_media_type", "internal"] },
+          "message": { "type": "string" },
+          "fields": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Only on 422: the problem of each invalid field (name, description, body, page, pageSize)." }
+        }
+      }
+    },
+    "responses": {
+      "Invalid": { "description": "invalid", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "NotFound": { "description": "not_found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "UnsupportedMediaType": { "description": "unsupported_media_type: Content-Type other than application/json, or missing", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "Internal": { "description": "internal", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+    }
+  }
+}

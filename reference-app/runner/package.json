@@ -1,0 +1,9 @@
+{
+  "name": "reference-app-runner",
+  "private": true,
+  "type": "module",
+  "description": "Runs the reference app stories (kit/reference-app/stories) against the URL of any implementation",
+  "devDependencies": {
+    "@playwright/test": "1.64.0"
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "preset": "admin",
+  "storyKey": "ADM-1",
+  "templates": [
+    {
+      "slug": "presentation-shadcn-blocks-admin",
+      "version": 1
+    },
+    {
+      "slug": "interaction-rtk-query",
+      "version": 1
+    },
+    {
+      "slug": "routing-react-router",
+      "version": 1
+    },
+    {
+      "slug": "backend-python-fastapi-cqrs",
+      "version": 1
+    },
+    {
+      "slug": "data-duckdb-lancedb-gcs",
+      "version": 1
+    },
+    {
+      "slug": "deploy-cloud-run-single-image",
+      "version": 1
+    },
+    {
+      "slug": "repository-monorepo-uv-pnpm-github-actions",
+      "version": 1
+    }
+  ],
+  "standards": [
+    {
+      "slug": "web-build",
+      "check": "pnpm --filter web build"
+    },
+    {
+      "slug": "api-types-generated",
+      "check": "pnpm --filter web api:gen && git diff --exit-code"
+    },
+    {
+      "slug": "web-typecheck",
+      "check": "pnpm --filter web typecheck"
+    },
+    {
+      "slug": "import-linter",
+      "check": "uv run --directory api lint-imports"
+    },
+    {
+      "slug": "api-tests",
+      "check": "uv run --directory api pytest"
+    },
+    {
+      "slug": "openapi-exported",
+      "check": "uv run --directory api python -m app.export_openapi && git diff --exit-code api/openapi.json"
+    },
+    {
+      "slug": "uv-locked",
+      "check": "uv lock --check --directory api"
+    },
+    {
+      "slug": "storage-tests",
+      "check": "uv run --directory api pytest -m storage"
+    },
+    {
+      "slug": "image-builds",
+      "check": "docker build -t app ."
+    },
+    {
+      "slug": "scale-to-zero",
+      "check": "grep -q -- \"--min-instances=0\" .github/workflows/deploy.yml"
+    },
+    {
+      "slug": "lockfile-frozen",
+      "check": "pnpm install --frozen-lockfile"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "product": "preset-admin",
+  "storyPattern": "\\[([A-Z][A-Z0-9]*-\\d+)\\]",
+  "branchPattern": "(?:^|[/_-])([A-Z][A-Z0-9]*-\\d+)(?=$|[/_-])",
+  "tests": {
+    "command": "pnpm --dir reference-app/runner exec playwright test",
+    "commandPattern": "",
+    "report": {
+      "format": "junit",
+      "path": "reference-app-junit.xml"
+    }
+  },
+  "ci": {
+    "setup": "pnpm install --frozen-lockfile && uv sync --directory api --locked",
+    "deploy": "",
+    "environment": "production"
+  }
+}
