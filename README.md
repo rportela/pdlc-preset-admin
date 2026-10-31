@@ -75,11 +75,12 @@ After each approved inspection, record whether the resource exists and reuse it 
 - [x] Cost assumptions and exact resource names prepared locally.
 - [x] Public GitHub repository created: `rportela/pdlc-preset-admin`.
 - [x] Local implementation committed on `feat/ADM-1-reference-admin` and merged into `main`.
-- [x] Checked the shared bucket and Artifact Registry; neither exists yet.
-- [ ] Create the shared bucket, configure Cloud IAM/WIF and GitHub variables after separate approval for each external command.
-- [ ] Create the Artifact Registry repository after separate approval.
-- [ ] Push `main` after external prerequisites and approval; CI will build, deploy and prove the preset.
-- [ ] Confirm account product, repository binding, and deployment identity before provisioning.
+- [x] Created the private shared bucket in `southamerica-east1` and granted runtime object access.
+- [x] Created the shared Artifact Registry Docker repository in `southamerica-east1`.
+- [x] Created runtime/deploy service accounts, required IAM grants, and GitHub OIDC restricted to `rportela/pdlc-preset-admin`.
+- [x] Configured GitHub variables `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SA`, and secret `PDLC_URL`.
+- [x] Confirmed the account product and repository binding.
+- [ ] Push `main` after approval; this publishes the code and triggers CI to build, deploy, and prove the preset.
 - [ ] Verify CI proof and activate the Admin preset.
 
 ## Pricing sources
