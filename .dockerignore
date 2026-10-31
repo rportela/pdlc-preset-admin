@@ -1,0 +1,10 @@
+.git
+.pdlc
+.claude
+**/__pycache__
+**/.pytest_cache
+**/node_modules
+web/dist
+api/.venv
+reference-app/runner/test-results
+reference-app/runner/playwright-report

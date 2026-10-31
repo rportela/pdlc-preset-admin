@@ -1,0 +1,73 @@
+name: Deploy Preset Admin
+
+on:
+  workflow_call:
+    secrets:
+      PDLC_URL:
+        required: true
+    outputs:
+      url:
+        description: The URL returned by the deployed Cloud Run service
+        value: ${{ jobs.deploy.outputs.url }}
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    outputs:
+      url: ${{ steps.service.outputs.url }}
+    env:
+      PDLC_URL: ${{ secrets.PDLC_URL }}
+      DEPLOY_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}?attempt=${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Select story and verify product
+        shell: bash
+        run: |
+          test "$(node -p "JSON.parse(require('fs').readFileSync('pdlc.config.json')).product")" = "preset-admin"
+          printf 'ADM-1\n' > .story
+      - name: Report source commit and queued deploy
+        run: |
+          node .pdlc/bin/report.mjs commit --sha HEAD
+          node .pdlc/bin/report.mjs deploy --env production --id "$DEPLOY_ID" --status queued --sha HEAD
+      - name: Report deploy in progress
+        run: node .pdlc/bin/report.mjs deploy --env production --id "$DEPLOY_ID" --status in_progress --sha HEAD
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Configure Artifact Registry authentication
+        run: gcloud auth configure-docker southamerica-east1-docker.pkg.dev --quiet
+      - name: Build and push immutable image
+        run: |
+          image="southamerica-east1-docker.pkg.dev/portela-dev/pdlc-presets/pdlc-preset-admin:${GITHUB_SHA}"
+          docker build -t "$image" .
+          docker push "$image"
+      - name: Deploy Cloud Run service
+        id: service
+        run: |
+          image="southamerica-east1-docker.pkg.dev/portela-dev/pdlc-presets/pdlc-preset-admin:${GITHUB_SHA}"
+          gcloud run deploy pdlc-preset-admin \
+            --project=portela-dev --region=southamerica-east1 \
+            --image="$image" --min-instances=0 --max-instances=1 \
+            --allow-unauthenticated \
+            --service-account=pdlc-preset-admin-run@portela-dev.iam.gserviceaccount.com \
+            --set-env-vars=STORAGE_URL=gs://portela-dev-pdlc-presets/preset-admin/
+          url="$(gcloud run services describe pdlc-preset-admin \
+            --project=portela-dev --region=southamerica-east1 --format='value(status.url)')"
+          test -n "$url"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          node .pdlc/bin/report.mjs deploy --env production --id "$DEPLOY_ID" --status success --sha HEAD
+      - name: Report failed deploy
+        if: failure()
+        run: node .pdlc/bin/report.mjs deploy --env production --id "$DEPLOY_ID" --status failure --sha HEAD

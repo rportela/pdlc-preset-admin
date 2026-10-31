@@ -1,0 +1,8 @@
+#!/bin/sh
+# pdlc: sends the commit linked to the story, in the background (never delays git commit).
+root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+command -v node >/dev/null 2>&1 || exit 0
+sha="$(git rev-parse HEAD)"
+branch="$(git rev-parse --abbrev-ref HEAD)"
+( node "$root/.pdlc/bin/report.mjs" commit --sha "$sha" --branch "$branch" >/dev/null 2>&1 & ) 2>/dev/null
+exit 0

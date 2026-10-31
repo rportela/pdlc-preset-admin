@@ -1,0 +1,163 @@
+name: Preset Admin CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: preset-admin-production
+  cancel-in-progress: false
+
+jobs:
+  standards:
+    runs-on: ubuntu-latest
+    env:
+      PDLC_URL: ${{ secrets.PDLC_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.17.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: 0.8.22
+          python-version: '3.13'
+      - name: Select story and verify product
+        shell: bash
+        run: |
+          test "$(node -p "JSON.parse(require('fs').readFileSync('pdlc.config.json')).product")" = "preset-admin"
+          printf 'ADM-1\n' > .story
+      - name: Report source commit
+        run: node .pdlc/bin/report.mjs commit --sha HEAD
+      - name: Install locked dependencies
+        run: |
+          pnpm install --frozen-lockfile
+          uv sync --directory api --locked
+      - name: Run and report all template standards
+        run: node .pdlc/bin/report.mjs standards --preset pdlc.preset.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: standards-${{ github.run_id }}-${{ github.run_attempt }}
+          path: standards-results.json
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    needs: standards
+    uses: ./.github/workflows/deploy.yml
+    secrets:
+      PDLC_URL: ${{ secrets.PDLC_URL }}
+
+  prove:
+    needs: [standards, deploy]
+    runs-on: ubuntu-latest
+    env:
+      PDLC_URL: ${{ secrets.PDLC_URL }}
+      APP_URL: ${{ needs.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.17.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: 0.8.22
+          python-version: '3.13'
+      - name: Select story and verify product
+        shell: bash
+        run: |
+          test "$(node -p "JSON.parse(require('fs').readFileSync('pdlc.config.json')).product")" = "preset-admin"
+          printf 'ADM-1\n' > .story
+      - name: Install locked dependencies
+        run: |
+          pnpm install --frozen-lockfile
+          uv sync --directory api --locked
+          pnpm --dir reference-app/runner exec playwright install --with-deps chromium
+      - uses: actions/download-artifact@v4
+        with:
+          name: standards-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Verify Cloud Run scale is 0..1
+        shell: bash
+        run: |
+          gcloud run services describe pdlc-preset-admin \
+            --project=portela-dev --region=southamerica-east1 --format=json > service.json
+          python - <<'PY'
+          import json
+          service = json.load(open('service.json', encoding='utf-8'))
+          annotations = service.get('spec', {}).get('template', {}).get('metadata', {}).get('annotations', {})
+          minimum = annotations.get('autoscaling.knative.dev/minScale')
+          maximum = annotations.get('autoscaling.knative.dev/maxScale')
+          if minimum not in (None, '', '0') or maximum != '1':
+              raise SystemExit(f"scale is not 0..1: min={minimum!r} max={maximum!r}")
+          PY
+      - name: Wait for the published API
+        shell: bash
+        run: |
+          ready=0
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent --show-error "$APP_URL/api/items" -o /tmp/items.json; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = 1 || { echo "service did not answer in 60 s"; exit 1; }
+      - name: Run, report, capture and prove this attempt
+        shell: bash
+        run: |
+          set +e
+          export REFERENCE_APP_URL="$APP_URL"
+          export REFERENCE_APP_REPORT="$PWD/reference-app-junit.xml"
+          pnpm --dir reference-app/runner exec playwright test
+          runner_exit=$?
+
+          report_exit=0
+          if test -f reference-app-junit.xml; then
+            node .pdlc/bin/report.mjs tests --format junit --file reference-app-junit.xml --suite reference-app --source ci
+            report_exit=$?
+          else
+            echo "reference-app-junit.xml is missing"
+            report_exit=1
+          fi
+
+          pnpm --dir reference-app/runner exec playwright screenshot \
+            --viewport-size=1280,800 --wait-for-selector="h1:has-text('Itens')" --timeout=30000 \
+            "$APP_URL/items" "$PWD/screenshot.png"
+          screenshot_exit=$?
+
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}?attempt=${GITHUB_RUN_ATTEMPT}"
+          proof_args=(--preset pdlc.preset.json --junit reference-app-junit.xml \
+            --standards standards-results.json --app-url "$APP_URL" --run-url "$run_url")
+          if test -f screenshot.png; then proof_args+=(--screenshot screenshot.png); fi
+          node .pdlc/bin/report.mjs proof "${proof_args[@]}"
+          proof_exit=$?
+
+          if test "$runner_exit" -ne 0 || test "$report_exit" -ne 0 || \
+             test "$screenshot_exit" -ne 0 || test "$proof_exit" -ne 0; then
+            exit 1
+          fi
+
+  

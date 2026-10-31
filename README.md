@@ -1,6 +1,6 @@
 # PDLC Preset Admin
 
-Local preparation for PDLC-66. No GitHub or Google Cloud resources have been queried or created yet.
+Implementation repository for PDLC-66. The public GitHub repository was created on 2026-10-30. Google Cloud resources have not been inspected or created.
 
 ## Target
 
@@ -14,6 +14,39 @@ Local preparation for PDLC-66. No GitHub or Google Cloud resources have been que
 - Deploy service account: `pdlc-preset-admin-deploy@portela-dev.iam.gserviceaccount.com`
 - Workload Identity Federation: reuse pool `github` and provider `github-actions`; restrict trust to `rportela/pdlc-preset-admin`
 
+## Local development
+
+Requirements: Node 22, pnpm 10.17.1, Python 3.13, and uv 0.8.22 or newer.
+
+PowerShell, from the repository root:
+
+```powershell
+pnpm install
+uv sync --directory api
+pnpm --filter web api:gen
+$env:STORAGE_URL = "$PWD\api\.storage"
+uv run --directory api uvicorn app.main:app --reload --port 18000
+```
+
+In a second PowerShell window, start the web app and leave it running:
+
+```powershell
+pnpm --filter web dev
+```
+
+In a third PowerShell window, run the reference suite:
+
+```powershell
+$env:REFERENCE_APP_URL = 'http://localhost:5173'
+$env:REFERENCE_APP_REPORT = "$PWD\reference-app-junit.xml"
+pnpm --dir reference-app/runner exec playwright install chromium
+pnpm --dir reference-app/runner exec playwright test
+```
+
+The Vite server proxies `/api` to the local FastAPI server. The local storage folder is ignored by Git.
+
+The source application and runner are copied from PDLC commit `659e5c3844226255234001bbdcffe28ac153f019`, recorded in `reference-app/SOURCE`.
+
 ## Cost assumptions
 
 Prices checked on 2026-10-30 against the linked official pricing pages. These are estimates, not a spend cap or a billing-account quote.
@@ -24,11 +57,9 @@ Prices checked on 2026-10-30 against the linked official pricing pages. These ar
 - Standard GitHub-hosted Actions runners are free for a public repository. GitHub Actions artifacts and cache still consume repository/account storage quotas.
 - IAM, service accounts, and Workload Identity Federation are planned without paid add-ons. Cloud Run egress, API usage, image size/retention, and current shared-resource consumption can change the total.
 
-## Preflight commands (do not run until the owner explicitly approves each external command)
+## Preflight commands (explain resource, location, effect and cost, then wait for the owner's explicit approval before each external command)
 
 ```powershell
-gh repo view rportela/pdlc-preset-admin
-
 gcloud storage buckets describe gs://portela-dev-pdlc-presets --project=portela-dev
 gcloud artifacts repositories describe pdlc-presets --location=southamerica-east1 --project=portela-dev
 gcloud iam service-accounts describe pdlc-preset-admin-run@portela-dev.iam.gserviceaccount.com --project=portela-dev
@@ -42,7 +73,8 @@ After each approved inspection, record whether the resource exists and reuse it 
 ## Resume status
 
 - [x] Cost assumptions and exact resource names prepared locally.
-- [ ] Owner approves the first read-only GitHub repository inspection.
+- [x] Public GitHub repository created: `rportela/pdlc-preset-admin`.
+- [ ] Push the local `main` README commit after explaining and receiving approval for that external command.
 - [ ] Inspect shared Cloud resources one command at a time after explaining cost impact.
 - [ ] Confirm account product, repository binding, and deployment identity before provisioning.
 - [ ] Build, prove, deploy, and activate the Admin preset.

@@ -1,0 +1,17 @@
+
+# pdlc
+.pytest_cache/
+__pycache__/
+.venv/
+api/.storage*/
+web/dist/
+web/node_modules/
+node_modules/
+.env
+*.py[cod]
+reference-app-junit.xml
+screenshot.png
+.pdlc/hooks.log*
+.pdlc/outbox.jsonl
+.pdlc/env
+.pdlc/reports/

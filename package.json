@@ -1,0 +1,15 @@
+{
+  "name": "pdlc-preset-admin",
+  "private": true,
+  "version": "1.0.0",
+  "packageManager": "pnpm@10.17.1",
+  "scripts": {
+    "api:gen": "pnpm --filter web api:gen",
+    "test": "pnpm --dir reference-app/runner exec playwright test",
+    "typecheck": "pnpm --filter web typecheck && uv run --directory api pytest",
+    "standards": "node .pdlc/bin/report.mjs standards --preset pdlc.preset.json"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
